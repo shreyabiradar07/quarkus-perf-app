@@ -71,10 +71,11 @@ public class AccountRepository {
                         correlation_id  VARCHAR(36)
                     )""");
 
-            ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM accounts");
-            rs.next();
-            if (rs.getInt(1) == 0) {
-                insertSeedAccounts(c);
+            try (ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM accounts")) {
+                rs.next();
+                if (rs.getInt(1) == 0) {
+                    insertSeedAccounts(c);
+                }
             }
 
             LOG.info("Account/Transaction schema initialised successfully");
@@ -92,14 +93,16 @@ public class AccountRepository {
         simulateSlowQuery();
         Connection conn = acquireConnection();
         try {
-            PreparedStatement ps = conn.prepareStatement(
-                    "SELECT * FROM accounts WHERE account_id = ?");
-            ps.setString(1, accountId);
-            ResultSet rs = ps.executeQuery();
-            if (rs.next()) {
-                return Optional.of(mapAccount(rs));
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT * FROM accounts WHERE account_id = ?")) {
+                ps.setString(1, accountId);
+                try (ResultSet rs = ps.executeQuery()) {
+                    if (rs.next()) {
+                        return Optional.of(mapAccount(rs));
+                    }
+                    return Optional.empty();
+                }
             }
-            return Optional.empty();
         } catch (SQLException e) {
             LOG.warnf("findById failed for %s: %s", accountId, e.getMessage());
             return Optional.empty();
@@ -113,10 +116,11 @@ public class AccountRepository {
         Connection conn = acquireConnection();
         List<Account> result = new ArrayList<>();
         try {
-            Statement s  = conn.createStatement();
-            ResultSet rs = s.executeQuery("SELECT * FROM accounts WHERE active = TRUE LIMIT 100");
-            while (rs.next()) {
-                result.add(mapAccount(rs));
+            try (Statement s = conn.createStatement();
+                 ResultSet rs = s.executeQuery("SELECT * FROM accounts WHERE active = TRUE LIMIT 100")) {
+                while (rs.next()) {
+                    result.add(mapAccount(rs));
+                }
             }
         } catch (SQLException e) {
             LOG.warnf("findAll failed: %s", e.getMessage());
@@ -130,23 +134,24 @@ public class AccountRepository {
         simulateSlowQuery();
         Connection conn = acquireConnection();
         try {
-            PreparedStatement ps = conn.prepareStatement("""
+            try (PreparedStatement ps = conn.prepareStatement("""
                     MERGE INTO accounts
                     (account_id, owner_id, owner_name, account_type, balance, currency,
                      active, created_at, transaction_count)
                     KEY (account_id)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """);
-            ps.setString(1, account.getAccountId());
-            ps.setString(2, account.getOwnerId());
-            ps.setString(3, account.getOwnerName());
-            ps.setString(4, account.getAccountType().name());
-            ps.setBigDecimal(5, account.getBalance());
-            ps.setString(6, account.getCurrency());
-            ps.setBoolean(7, account.isActive());
-            ps.setTimestamp(8, Timestamp.from(account.getCreatedAt()));
-            ps.setLong(9, account.getTransactionCount());
-            ps.executeUpdate();
+                    """)) {
+                ps.setString(1, account.getAccountId());
+                ps.setString(2, account.getOwnerId());
+                ps.setString(3, account.getOwnerName());
+                ps.setString(4, account.getAccountType().name());
+                ps.setBigDecimal(5, account.getBalance());
+                ps.setString(6, account.getCurrency());
+                ps.setBoolean(7, account.isActive());
+                ps.setTimestamp(8, Timestamp.from(account.getCreatedAt()));
+                ps.setLong(9, account.getTransactionCount());
+                ps.executeUpdate();
+            }
             return account;
         } catch (SQLException e) {
             LOG.warnf("save account failed: %s", e.getMessage());
@@ -160,11 +165,12 @@ public class AccountRepository {
         simulateSlowQuery();
         Connection conn = acquireConnection();
         try {
-            PreparedStatement ps = conn.prepareStatement(
-                    "UPDATE accounts SET balance = ?, transaction_count = transaction_count + 1 WHERE account_id = ?");
-            ps.setBigDecimal(1, newBalance);
-            ps.setString(2, accountId);
-            ps.executeUpdate();
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE accounts SET balance = ?, transaction_count = transaction_count + 1 WHERE account_id = ?")) {
+                ps.setBigDecimal(1, newBalance);
+                ps.setString(2, accountId);
+                ps.executeUpdate();
+            }
         } catch (SQLException e) {
             LOG.warnf("updateBalance failed: %s", e.getMessage());
             throw new RuntimeException(e);
@@ -181,23 +187,24 @@ public class AccountRepository {
         simulateSlowQuery();
         Connection conn = acquireConnection();
         try {
-            PreparedStatement ps = conn.prepareStatement("""
+            try (PreparedStatement ps = conn.prepareStatement("""
                     INSERT INTO transactions
                     (transaction_id, account_id, type, amount, currency,
                      status, created_at, completed_at, description, correlation_id)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """);
-            ps.setString(1, tx.getTransactionId());
-            ps.setString(2, tx.getAccountId());
-            ps.setString(3, tx.getType().name());
-            ps.setBigDecimal(4, tx.getAmount());
-            ps.setString(5, tx.getCurrency());
-            ps.setString(6, tx.getStatus().name());
-            ps.setTimestamp(7, Timestamp.from(tx.getCreatedAt()));
-            ps.setTimestamp(8, tx.getCompletedAt() != null ? Timestamp.from(tx.getCompletedAt()) : null);
-            ps.setString(9, tx.getDescription());
-            ps.setString(10, tx.getCorrelationId());
-            ps.executeUpdate();
+                    """)) {
+                ps.setString(1, tx.getTransactionId());
+                ps.setString(2, tx.getAccountId());
+                ps.setString(3, tx.getType().name());
+                ps.setBigDecimal(4, tx.getAmount());
+                ps.setString(5, tx.getCurrency());
+                ps.setString(6, tx.getStatus().name());
+                ps.setTimestamp(7, Timestamp.from(tx.getCreatedAt()));
+                ps.setTimestamp(8, tx.getCompletedAt() != null ? Timestamp.from(tx.getCompletedAt()) : null);
+                ps.setString(9, tx.getDescription());
+                ps.setString(10, tx.getCorrelationId());
+                ps.executeUpdate();
+            }
             return tx;
         } catch (SQLException e) {
             LOG.warnf("saveTransaction failed: %s", e.getMessage());
@@ -212,13 +219,15 @@ public class AccountRepository {
         Connection conn = acquireConnection();
         List<Transaction> result = new ArrayList<>();
         try {
-            PreparedStatement ps = conn.prepareStatement(
-                    "SELECT * FROM transactions WHERE account_id = ? ORDER BY created_at DESC LIMIT ?");
-            ps.setString(1, accountId);
-            ps.setInt(2, limit);
-            ResultSet rs = ps.executeQuery();
-            while (rs.next()) {
-                result.add(mapTransaction(rs));
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT * FROM transactions WHERE account_id = ? ORDER BY created_at DESC LIMIT ?")) {
+                ps.setString(1, accountId);
+                ps.setInt(2, limit);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        result.add(mapTransaction(rs));
+                    }
+                }
             }
         } catch (SQLException e) {
             LOG.warnf("findTransactions failed for %s: %s", accountId, e.getMessage());
@@ -327,21 +336,22 @@ public class AccountRepository {
             {"ACC-010", "USR-010", "Jack Anderson",    "CHECKING"},
         };
         for (String[] row : seeds) {
-            PreparedStatement ps = c.prepareStatement("""
+            try (PreparedStatement ps = c.prepareStatement("""
                     INSERT INTO accounts
                     (account_id, owner_id, owner_name, account_type, balance, currency, active, created_at, transaction_count)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """);
-            ps.setString(1, row[0]);
-            ps.setString(2, row[1]);
-            ps.setString(3, row[2]);
-            ps.setString(4, row[3]);
-            ps.setBigDecimal(5, new BigDecimal("10000.00"));
-            ps.setString(6, "USD");
-            ps.setBoolean(7, true);
-            ps.setTimestamp(8, Timestamp.from(Instant.now()));
-            ps.setLong(9, 0L);
-            ps.executeUpdate();
+                    """)) {
+                ps.setString(1, row[0]);
+                ps.setString(2, row[1]);
+                ps.setString(3, row[2]);
+                ps.setString(4, row[3]);
+                ps.setBigDecimal(5, new BigDecimal("10000.00"));
+                ps.setString(6, "USD");
+                ps.setBoolean(7, true);
+                ps.setTimestamp(8, Timestamp.from(Instant.now()));
+                ps.setLong(9, 0L);
+                ps.executeUpdate();
+            }
         }
         LOG.infof("Seeded %d accounts into database", seeds.length);
     }
