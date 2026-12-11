@@ -104,10 +104,16 @@ spec:
                   fieldPath: metadata.namespace
           resources:
             requests:
-              memory: "256Mi"
+              # Causa temporary mitigation (diag_4BIAeOEymR44RNjS): raised from 256Mi to
+              # 512Mi to give the JVM adequate baseline memory; revert once the permanent
+              # fix is verified.
+              memory: "512Mi"
               cpu: "250m"
             limits:
-              memory: "512Mi"
+              # Causa temporary mitigation (diag_4BIAeOEymR44RNjS): raised from 512Mi to
+              # 1Gi to prevent cgroup OOM kills while JDBC leak fix is verified; revert
+              # once the permanent fix is verified.
+              memory: "1Gi"
               cpu: "1000m"
           startupProbe:
             httpGet:

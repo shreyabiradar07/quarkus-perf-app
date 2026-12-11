@@ -68,14 +68,15 @@ public class BookingRepository {
     public Booking save(Booking booking) {
         simulateSlowQuery();
         Connection conn = acquireConnection();
-        try {
-            PreparedStatement ps = conn.prepareStatement("""
+        // Causa fix (diag_4BIAeOEymR44RNjS): wrap PS in try-with-resources to prevent
+        // Agroal "JDBC resources leaked: 1 Statement(s)" warning and memory pressure.
+        try (PreparedStatement ps = conn.prepareStatement("""
                     INSERT INTO bookings
                     (booking_ref, passenger_id, passenger_name, origin, destination,
                      flight_number, departure_time, arrival_time, seat_class, seat_number,
                      fare, currency, status, booked_at, correlation_id)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """);
+                    """)) {
             ps.setString(1, booking.getBookingRef());
             ps.setString(2, booking.getPassengerId());
             ps.setString(3, booking.getPassengerName());
@@ -104,13 +105,15 @@ public class BookingRepository {
     public Optional<Booking> findByRef(String bookingRef) {
         simulateSlowQuery();
         Connection conn = acquireConnection();
-        try {
-            PreparedStatement ps = conn.prepareStatement(
-                    "SELECT * FROM bookings WHERE booking_ref = ?");
+        // Causa fix (diag_4BIAeOEymR44RNjS): wrap PS and RS in try-with-resources to
+        // prevent Agroal "JDBC resources leaked" warnings and associated memory pressure.
+        try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT * FROM bookings WHERE booking_ref = ?")) {
             ps.setString(1, bookingRef);
-            ResultSet rs = ps.executeQuery();
-            if (rs.next()) {
-                return Optional.of(mapBooking(rs));
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.of(mapBooking(rs));
+                }
             }
             return Optional.empty();
         } catch (SQLException e) {
@@ -125,13 +128,15 @@ public class BookingRepository {
         simulateSlowQuery();
         Connection conn = acquireConnection();
         List<Booking> result = new ArrayList<>();
-        try {
-            PreparedStatement ps = conn.prepareStatement(
-                    "SELECT * FROM bookings WHERE passenger_id = ? ORDER BY booked_at DESC");
+        // Causa fix (diag_4BIAeOEymR44RNjS): wrap PS and RS in try-with-resources to
+        // prevent Agroal "JDBC resources leaked" warnings and associated memory pressure.
+        try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT * FROM bookings WHERE passenger_id = ? ORDER BY booked_at DESC")) {
             ps.setString(1, passengerId);
-            ResultSet rs = ps.executeQuery();
-            while (rs.next()) {
-                result.add(mapBooking(rs));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    result.add(mapBooking(rs));
+                }
             }
         } catch (SQLException e) {
             LOG.warnf("findByPassenger failed: %s", e.getMessage());
