@@ -118,9 +118,13 @@ spec:
                 name: quarkus-perf-config
           env:
             - name: JAVA_OPTS_APPEND
+              # Causa temporary mitigation (issue-31): added -Xmx384m because
+              # MaxRAMPercentage=75.0 resolved to ~16 GB (node RAM) instead of
+              # 384 MB (75% of 512 Mi container limit); revert once the permanent fix is verified.
               value: >-
                 -XX:+UseContainerSupport
                 -XX:MaxRAMPercentage=75.0
+                -Xmx384m
                 -XX:+HeapDumpOnOutOfMemoryError
                 -XX:HeapDumpPath=/dumps/heapdump.hprof
                 -Xlog:gc*:file=/dumps/gc.log:time,uptime,level,tags:filecount=4,filesize=20m
