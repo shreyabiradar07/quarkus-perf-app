@@ -34,9 +34,11 @@ case "$MODE" in
   prod)
     echo ">>> Building and running quarkus-perf in PROD mode"
     mvn -B -DskipTests clean package
+    # Causa temporary mitigation (issue-29): replaced -XX:MaxRAMPercentage=75.0
+    # with explicit -Xmx384m; revert once the permanent fix is verified.
     java \
       -XX:+UseContainerSupport \
-      -XX:MaxRAMPercentage=75.0 \
+      -Xmx384m \
       -XX:+HeapDumpOnOutOfMemoryError \
       -XX:HeapDumpPath=/tmp/heapdump.hprof \
       -jar target/quarkus-app/quarkus-run.jar
@@ -52,9 +54,11 @@ case "$MODE" in
     CHAOS_DB_SLOW_QUERY_MS=200 \
     CHAOS_HTTP_LARGE_RESPONSE_ENABLED=true \
     CHAOS_HTTP_LARGE_RESPONSE_KB=128 \
+    # Causa temporary mitigation (issue-29): replaced -XX:MaxRAMPercentage=75.0
+    # with explicit -Xmx384m; revert once the permanent fix is verified.
     java \
       -XX:+UseContainerSupport \
-      -XX:MaxRAMPercentage=75.0 \
+      -Xmx384m \
       -jar target/quarkus-app/quarkus-run.jar
     ;;
 
