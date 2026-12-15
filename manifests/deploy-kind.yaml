@@ -87,9 +87,13 @@ spec:
                 name: quarkus-perf-config
           env:
             - name: JAVA_OPTS_APPEND
+              # Causa temporary mitigation (issue-18): added -Xmx384m as a hard heap ceiling
+              # because JFR showed the JVM sizing its heap to 16 GB (node memory) instead of
+              # the 512 MiB container limit; revert once the permanent fix is verified.
               value: >-
                 -XX:+UseContainerSupport
                 -XX:MaxRAMPercentage=75.0
+                -Xmx384m
                 -XX:+HeapDumpOnOutOfMemoryError
                 -XX:HeapDumpPath=/dumps/heapdump.hprof
                 -Xlog:gc*:file=/dumps/gc.log:time,uptime,level,tags:filecount=4,filesize=20m
