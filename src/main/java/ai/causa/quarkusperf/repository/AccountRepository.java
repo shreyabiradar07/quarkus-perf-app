@@ -71,10 +71,12 @@ public class AccountRepository {
                         correlation_id  VARCHAR(36)
                     )""");
 
-            ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM accounts");
-            rs.next();
-            if (rs.getInt(1) == 0) {
-                insertSeedAccounts(c);
+            // Causa fix (issue-27): ResultSet from COUNT query was not closed, causing Agroal leak warning.
+            try (ResultSet rs = s.executeQuery("SELECT COUNT(*) FROM accounts")) {
+                rs.next();
+                if (rs.getInt(1) == 0) {
+                    insertSeedAccounts(c);
+                }
             }
 
             LOG.info("Account/Transaction schema initialised successfully");
@@ -91,13 +93,15 @@ public class AccountRepository {
     public Optional<Account> findById(String accountId) {
         simulateSlowQuery();
         Connection conn = acquireConnection();
-        try {
-            PreparedStatement ps = conn.prepareStatement(
-                    "SELECT * FROM accounts WHERE account_id = ?");
+        // Causa fix (issue-27): PreparedStatement and ResultSet were never closed, leaking
+        // 1 ResultSet + 1 Statement per call and triggering Agroal "JDBC resources leaked" warnings.
+        try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT * FROM accounts WHERE account_id = ?")) {
             ps.setString(1, accountId);
-            ResultSet rs = ps.executeQuery();
-            if (rs.next()) {
-                return Optional.of(mapAccount(rs));
+            try (ResultSet rs = ps.executeQuery()) {
+                if (rs.next()) {
+                    return Optional.of(mapAccount(rs));
+                }
             }
             return Optional.empty();
         } catch (SQLException e) {
@@ -112,9 +116,9 @@ public class AccountRepository {
         simulateSlowQuery();
         Connection conn = acquireConnection();
         List<Account> result = new ArrayList<>();
-        try {
-            Statement s  = conn.createStatement();
-            ResultSet rs = s.executeQuery("SELECT * FROM accounts WHERE active = TRUE LIMIT 100");
+        // Causa fix (issue-27): Statement and ResultSet were never closed, leaking JDBC resources.
+        try (Statement s = conn.createStatement();
+             ResultSet rs = s.executeQuery("SELECT * FROM accounts WHERE active = TRUE LIMIT 100")) {
             while (rs.next()) {
                 result.add(mapAccount(rs));
             }
@@ -129,14 +133,14 @@ public class AccountRepository {
     public Account save(Account account) {
         simulateSlowQuery();
         Connection conn = acquireConnection();
-        try {
-            PreparedStatement ps = conn.prepareStatement("""
+        // Causa fix (issue-27): PreparedStatement was never closed, leaking JDBC resources.
+        try (PreparedStatement ps = conn.prepareStatement("""
                     MERGE INTO accounts
                     (account_id, owner_id, owner_name, account_type, balance, currency,
                      active, created_at, transaction_count)
                     KEY (account_id)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """);
+                    """)) {
             ps.setString(1, account.getAccountId());
             ps.setString(2, account.getOwnerId());
             ps.setString(3, account.getOwnerName());
@@ -159,9 +163,9 @@ public class AccountRepository {
     public void updateBalance(String accountId, BigDecimal newBalance) {
         simulateSlowQuery();
         Connection conn = acquireConnection();
-        try {
-            PreparedStatement ps = conn.prepareStatement(
-                    "UPDATE accounts SET balance = ?, transaction_count = transaction_count + 1 WHERE account_id = ?");
+        // Causa fix (issue-27): PreparedStatement was never closed, leaking JDBC resources.
+        try (PreparedStatement ps = conn.prepareStatement(
+                    "UPDATE accounts SET balance = ?, transaction_count = transaction_count + 1 WHERE account_id = ?")) {
             ps.setBigDecimal(1, newBalance);
             ps.setString(2, accountId);
             ps.executeUpdate();
@@ -180,13 +184,13 @@ public class AccountRepository {
     public Transaction saveTransaction(Transaction tx) {
         simulateSlowQuery();
         Connection conn = acquireConnection();
-        try {
-            PreparedStatement ps = conn.prepareStatement("""
+        // Causa fix (issue-27): PreparedStatement was never closed, leaking JDBC resources.
+        try (PreparedStatement ps = conn.prepareStatement("""
                     INSERT INTO transactions
                     (transaction_id, account_id, type, amount, currency,
                      status, created_at, completed_at, description, correlation_id)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """);
+                    """)) {
             ps.setString(1, tx.getTransactionId());
             ps.setString(2, tx.getAccountId());
             ps.setString(3, tx.getType().name());
@@ -211,14 +215,15 @@ public class AccountRepository {
         simulateSlowQuery();
         Connection conn = acquireConnection();
         List<Transaction> result = new ArrayList<>();
-        try {
-            PreparedStatement ps = conn.prepareStatement(
-                    "SELECT * FROM transactions WHERE account_id = ? ORDER BY created_at DESC LIMIT ?");
+        // Causa fix (issue-27): PreparedStatement and ResultSet were never closed, leaking JDBC resources.
+        try (PreparedStatement ps = conn.prepareStatement(
+                    "SELECT * FROM transactions WHERE account_id = ? ORDER BY created_at DESC LIMIT ?")) {
             ps.setString(1, accountId);
             ps.setInt(2, limit);
-            ResultSet rs = ps.executeQuery();
-            while (rs.next()) {
-                result.add(mapTransaction(rs));
+            try (ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    result.add(mapTransaction(rs));
+                }
             }
         } catch (SQLException e) {
             LOG.warnf("findTransactions failed for %s: %s", accountId, e.getMessage());
@@ -327,21 +332,23 @@ public class AccountRepository {
             {"ACC-010", "USR-010", "Jack Anderson",    "CHECKING"},
         };
         for (String[] row : seeds) {
-            PreparedStatement ps = c.prepareStatement("""
+            // Causa fix (issue-27): PreparedStatement in seed loop was never closed.
+            try (PreparedStatement ps = c.prepareStatement("""
                     INSERT INTO accounts
                     (account_id, owner_id, owner_name, account_type, balance, currency, active, created_at, transaction_count)
                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-                    """);
-            ps.setString(1, row[0]);
-            ps.setString(2, row[1]);
-            ps.setString(3, row[2]);
-            ps.setString(4, row[3]);
-            ps.setBigDecimal(5, new BigDecimal("10000.00"));
-            ps.setString(6, "USD");
-            ps.setBoolean(7, true);
-            ps.setTimestamp(8, Timestamp.from(Instant.now()));
-            ps.setLong(9, 0L);
-            ps.executeUpdate();
+                    """)) {
+                ps.setString(1, row[0]);
+                ps.setString(2, row[1]);
+                ps.setString(3, row[2]);
+                ps.setString(4, row[3]);
+                ps.setBigDecimal(5, new BigDecimal("10000.00"));
+                ps.setString(6, "USD");
+                ps.setBoolean(7, true);
+                ps.setTimestamp(8, Timestamp.from(Instant.now()));
+                ps.setLong(9, 0L);
+                ps.executeUpdate();
+            }
         }
         LOG.infof("Seeded %d accounts into database", seeds.length);
     }
