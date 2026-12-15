@@ -50,12 +50,12 @@ case "$MODE" in
     echo "    - DB slow query:     200ms"
     echo "    - HTTP padding:      128 KB"
     mvn -B -DskipTests clean package
+    # Causa temporary mitigation (issue-29): replaced -XX:MaxRAMPercentage=75.0
+    # with explicit -Xmx384m; revert once the permanent fix is verified.
     CHAOS_MEMORY_CACHE_ENABLED=true \
     CHAOS_DB_SLOW_QUERY_MS=200 \
     CHAOS_HTTP_LARGE_RESPONSE_ENABLED=true \
     CHAOS_HTTP_LARGE_RESPONSE_KB=128 \
-    # Causa temporary mitigation (issue-29): replaced -XX:MaxRAMPercentage=75.0
-    # with explicit -Xmx384m; revert once the permanent fix is verified.
     java \
       -XX:+UseContainerSupport \
       -Xmx384m \
